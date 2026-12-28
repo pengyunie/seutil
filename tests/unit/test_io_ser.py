@@ -99,6 +99,18 @@ def test_ser_tuple():
     )
 
 
+@pytest.mark.parametrize("tuple_type", [Tuple, tuple])
+def test_ser_homogeneous_tuple(tuple_type):
+    @dataclasses.dataclass
+    class Item:
+        value: int
+
+    items = (Item(1), Item(2), Item(3))
+    hint = tuple_type[Item, ...]
+    check_serialization_ok(obj=items, data=[{"value": 1}, {"value": 2}, {"value": 3}], clz=hint)
+    assert su.io.deserialize(su.io.serialize(items), hint, error="raise") == items
+
+
 def test_ser_tuple_of_list_like():
     check_serialization_ok(
         # fmt: off
