@@ -537,7 +537,9 @@ def deserialize(
                 return data
 
         if clz_origin is tuple:
-            # Unpack list to tuple
+            # Tuple[T, ...] repeats T for every element, including those after the first.
+            if len(clz_args) == 2 and clz_args[1] is Ellipsis:
+                clz_args = clz_args[:1]
             return tuple(
                 [
                     # if more objects found than types in Tuple (e.g., [1, 2, 3] vs. Tuple[int]), repeat the last type
