@@ -43,3 +43,16 @@ class test_log(unittest.TestCase):
         # clean up
         su.io.rm(f1)
         su.io.rm(f2)
+
+
+def test_setup_allows_log_capture(caplog):
+    su.log.setup(propagate=True)
+    try:
+        logger = su.log.get_logger(__name__)
+        logger.warning("captured by the root logger")
+        assert caplog.messages == ["captured by the root logger"]
+    finally:
+        su.log.setup()
+
+    logger.warning("local handlers only")
+    assert caplog.messages == ["captured by the root logger"]
