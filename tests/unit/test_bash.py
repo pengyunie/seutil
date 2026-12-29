@@ -1,5 +1,6 @@
 import os
-import time
+import socket
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -38,58 +39,24 @@ def test_update_env():
     assert "TEST_SEUTIL_BASH_ENV" not in os.environ
 
 
-@pytest.mark.xfail(reason="flaky")
-def test_issue67_pass(tmp_path: Path):
-    temp_script = tmp_path / "z.sh"
-    su.io.dump(
-        temp_script,
-        """#!/bin/bash
-echo > z.txt
-sleep 0.2
-echo "done" >> z.txt""",
-        fmt=su.io.fmts.txt,
-    )
-    temp_script.chmod(0o755)
-    with su.io.cd(tmp_path):
+@pytest.mark.parametrize("redirect", ["", " > a.txt", " 2>&1"])
+def test_issue67_kills_child_on_timeout(tmp_path: Path, monkeypatch, redirect):
+    # The child signals readiness before the timeout starts. Its socket stays
+    # open until it exits, independently of stdout and stderr redirection.
+    parent, child = socket.socketpair()
+    with parent, child:
+        parent.settimeout(5)
+        fd = child.fileno()
+        communicate = subprocess.Popen.communicate
+
+        def wait_for_child(process, **kwargs):
+            child.close()
+            assert parent.recv(1) == b"R"
+            return communicate(process, **kwargs)
+
+        monkeypatch.setattr(subprocess.Popen, "communicate", wait_for_child)
+        # A trailing command prevents the outer shell from exec'ing the child.
+        cmd = f"bash -c 'printf R >&{fd}; read -r -t 30 <&{fd}'{redirect}; :"
         with pytest.raises(su.bash.TimeoutExpired):
-            su.bash.run("./z.sh", timeout=0.1)
-        time.sleep(0.2)
-        assert "done" not in su.io.load("z.txt")
-
-
-@pytest.mark.xfail(reason="flaky")
-def test_issue67_fail1(tmp_path: Path):
-    temp_script = tmp_path / "z.sh"
-    su.io.dump(
-        temp_script,
-        """#!/bin/bash
-echo > z.txt
-sleep 0.2
-echo "done" >> z.txt""",
-        fmt=su.io.fmts.txt,
-    )
-    temp_script.chmod(0o755)
-    with su.io.cd(tmp_path):
-        with pytest.raises(su.bash.TimeoutExpired):
-            su.bash.run("./z.sh > a.txt", timeout=0.1)
-        time.sleep(0.2)
-        assert "done" not in su.io.load("z.txt")
-
-
-@pytest.mark.xfail(reason="flaky")
-def test_issue67_fail2(tmp_path: Path):
-    temp_script = tmp_path / "z.sh"
-    su.io.dump(
-        temp_script,
-        """#!/bin/bash
-echo > z.txt
-sleep 0.2
-echo "done" >> z.txt""",
-        fmt=su.io.fmts.txt,
-    )
-    temp_script.chmod(0o755)
-    with su.io.cd(tmp_path):
-        with pytest.raises(su.bash.TimeoutExpired):
-            su.bash.run("./z.sh 2>&1", timeout=0.1)
-        time.sleep(0.2)
-        assert "done" not in su.io.load("z.txt")
+            su.bash.run(cmd, cwd=tmp_path, pass_fds=(fd,), timeout=0.1)
+        assert parent.recv(1) == b""
