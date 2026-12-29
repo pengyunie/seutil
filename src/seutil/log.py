@@ -3,7 +3,7 @@ This module assists the logging standard library.  The main functionality is:
 
 * maintain two frequently used handlers: a stderr handler and a file handler, both with
   rich and customizable formats.
-* `setup` method to attach them to the root logger.
+* `setup` method to attach them to the ``su`` logger.
 * `get_logger` method to quickly create a logger with customized level.
 """
 
@@ -48,23 +48,28 @@ def setup(
     fmt_file: str = DEFAULT_FMT_FILE,
     datefmt_file: str = DEFAULT_DATEFMT_FILE,
     clear_handlers: bool = True,
+    propagate: bool = False,
     **kwargs_file: dict,
 ):
     """
-    Setup the stderr and file handlers, and attach them to the root logger.
+    Setup the stderr and file handlers, and attach them to the ``su`` logger.
+
+    Use ``su.log.setup(propagate=True)`` to let pytest's ``caplog`` capture records.
 
     :param log_file: the log file to use; if None, no file handler is created (and any existing one would be removed)
     :param level_stderr: the level filter of the stderr handler
     :param level_file: the level filter of the file handler
     :param fmt_stderr: the format of the stderr handler (with {} style)
     :param fmt_file: the format of the file handler (with {} style)
-    :param clear_handlers: if True, remove all existing handlers of the root logger; otherwise, keep them as is
+    :param clear_handlers: if True, remove all existing handlers of the ``su`` logger; otherwise, keep them as is
+    :param propagate: pass records to ancestor handlers. Defaults to False
+        to avoid duplicate output when the root logger has a handler.
     :param kwargs_file: other optional kwargs to the file handler (RotatingFileHandler)
     """
     global handler_stderr, handler_file
 
     root_logger = logging.getLogger(LOGGING_NAMESPACE)
-    root_logger.propagate = False
+    root_logger.propagate = propagate
     # set to NOTSET+1, so that child logger's effective level can be correctly computed based on this logger
     root_logger.setLevel(logging.NOTSET + 1)
 
